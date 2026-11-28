@@ -9,7 +9,7 @@ import {
 } from '../services/rideService';
 import {
   driverOpenRentals, driverMyRentals, acceptRental, withdrawRental, rentErrorKey,
-  chatSummary, unreadKeys,
+  chatSummary, unreadKeys, confirmPaid, completeRentalDriver,
 } from '../services/rentService';
 import { distanceM, bearingDeg } from '../utils/geo';
 import { alertDriver, unlockAudio } from '../utils/alerts';
@@ -393,6 +393,8 @@ export default function DriverDashboard() {
                onAccept={(id) => rentAct(acceptRental, id)}
               onWithdraw={(id) => rentAct(withdrawRental, id)}
               onShowRoute={(id) => { setRouteInfo(null); setRouteId(id); setTab('home'); }}
+              onConfirmPaid={(id) => rentAct(confirmPaid, id)}
+              onComplete={(id) => rentAct(completeRentalDriver, id)}
             />
           </main>
         </div>

@@ -5,6 +5,7 @@ import { useLang } from '../context/LanguageContext';
 import {
   getSheds, getOnlineDrivers, getMyWaitingSignals, sendSignal, cancelSignal,
 } from '../services/mapService';
+import { chatSummary, unreadKeys } from '../services/rentService';
 import useTricycleFilter from '../hooks/useTricycleFilter';
 import MapView from '../components/Map/MapView';
 import FlyToLayer from '../components/Map/FlyToLayer';
@@ -16,11 +17,10 @@ import FaresTable from '../components/Commuter/FaresTable';
 import WaitBox from '../components/Commuter/WaitBox';
 import DriverCard from '../components/Commuter/DriverCard';
 import Sheet from '../components/Commuter/Sheet';
+import ChatSheet from '../components/common/ChatSheet';
 import AppHeader from '../components/common/AppHeader';
 import AppTabs from '../components/common/AppTabs';
 import Profile from './Profile';
-import ChatSheet from '../components/common/ChatSheet';
-import { chatSummary, unreadKeys } from '../services/rentService';
 
 export default function CommuterHome() {
   const { session } = useAuth();
@@ -36,17 +36,16 @@ export default function CommuterHome() {
   const [selectedId, setSelectedId] = useState(null);
   const [focus, setFocus] = useState(null);
   const [tab, setTab] = useState('home'); // home | fares | rent | profile
-  const [chat, setChat] = useState(null);
-  const [unread, setUnread] = useState(new Set());
 
-  // Rent
   const [rentMode, setRentMode] = useState('list'); // list | form | pick | pickDest
   const [picked, setPicked] = useState(null);
   const [pickedDest, setPickedDest] = useState(null);
 
-  // Naghihintay (para sa mga driver)
   const [waitMode, setWaitMode] = useState('idle'); // idle | pick
   const [waitPicked, setWaitPicked] = useState(null);
+
+  const [chat, setChat] = useState(null);
+  const [unread, setUnread] = useState(new Set());
 
   const f = useTricycleFilter(drivers, sheds);
 
@@ -56,13 +55,6 @@ export default function CommuterHome() {
   const refreshSignals = useCallback(() => {
     getMyWaitingSignals(userId).then(setSignals).catch((e) => setError(e.message));
   }, [userId]);
-
-  useEffect(() => {
-    const load = () => chatSummary().then((s) => setUnread(unreadKeys(s))).catch(() => {});
-    load();
-    const id = setInterval(load, 5000);
-    return () => clearInterval(id);
-  }, []);
 
   useEffect(() => {
     getSheds().then(setSheds).catch((e) => setError(e.message));
@@ -76,6 +68,13 @@ export default function CommuterHome() {
     return () => { supabase.removeChannel(channel); clearInterval(timer); };
   }, [refreshDrivers, refreshSignals]);
 
+  useEffect(() => {
+    const load = () => chatSummary().then((s) => setUnread(unreadKeys(s))).catch(() => {});
+    load();
+    const id = setInterval(load, 5000);
+    return () => clearInterval(id);
+  }, []);
+
   const shedSignals = signals.filter((s) => s.shed_id);
   const waitingByShed = Object.fromEntries(shedSignals.map((s) => [s.shed_id, s.id]));
   const roadsideActive = signals.find((s) => !s.shed_id) ?? null;
@@ -88,9 +87,10 @@ export default function CommuterHome() {
 
   const rentPicking = tab === 'rent' && (rentMode === 'pick' || rentMode === 'pickDest');
   const waitPicking = tab === 'home' && waitMode === 'pick';
+  const showMap = tab === 'home' || rentPicking;
 
   let pins = [];
-  if (tab === 'rent' && (rentMode === 'form' || rentMode === 'pickDest') && picked) {
+  if (rentMode === 'pickDest' && tab === 'rent' && picked) {
     pins = [{ id: 'draft', latitude: picked[0], longitude: picked[1] }];
   } else if (tab === 'home' && roadsideActive && roadsideActive.latitude != null) {
     pins = [{ id: roadsideActive.id, latitude: roadsideActive.latitude, longitude: roadsideActive.longitude }];
@@ -141,8 +141,6 @@ export default function CommuterHome() {
   ];
   if (dimming) legend.push({ color: 'bg-gray-300', label: t('map.fadedNote') });
 
-  const showMap = tab === 'home' || tab === 'rent';
-
   return (
     <div className="flex h-dvh flex-col bg-brand-soft">
       <AppHeader badge={`● ${drivers.length} ${t('map.online')}`} />
@@ -166,7 +164,7 @@ export default function CommuterHome() {
                     picked={layerPicked}
                     picking={rentPicking || waitPicking}
                     onPick={onLayerPick}
-                    dest={tab === 'rent' && rentMode === 'form' ? pickedDest : null}
+                    dest={null}
                     label={t('wait.me')}
                   />
                   <FlyToLayer focus={focus} />
@@ -175,60 +173,63 @@ export default function CommuterHome() {
             />
           </div>
 
-          <div className="pointer-events-none absolute left-3 right-14 top-3 z-[1100] space-y-2">
-            <div className="no-scrollbar pointer-events-auto flex gap-2 overflow-x-auto">
-              {legend.map((l) => (
-                <span key={l.label}
-                  className="flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold shadow">
-                  <span className={`h-2.5 w-2.5 rounded-full ${l.color}`} />
-                  {l.label}
-                </span>
-              ))}
+          {tab === 'home' && (
+            <div className="pointer-events-none absolute left-3 right-14 top-3 z-[1100] space-y-2">
+              <div className="no-scrollbar pointer-events-auto flex gap-2 overflow-x-auto">
+                {legend.map((l) => (
+                  <span key={l.label}
+                    className="flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold shadow">
+                    <span className={`h-2.5 w-2.5 rounded-full ${l.color}`} />
+                    {l.label}
+                  </span>
+                ))}
+              </div>
+              {error && (
+                <p className="pointer-events-auto rounded-xl bg-white px-4 py-3 text-sm font-medium text-full shadow-lg">{error}</p>
+              )}
             </div>
-            {error && (
-              <p className="pointer-events-auto rounded-xl bg-white px-4 py-3 text-sm font-medium text-full shadow-lg">{error}</p>
-            )}
-          </div>
+          )}
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1100]">
-            {tab === 'home' && selected ? (
-              <DriverCard
-                driver={selected}
-                row={selectedRow}
-                onPay={setPayId}
-                onClose={() => setSelectedId(null)}
-              />
-            ) : tab === 'home' ? (
-              <Sheet key="home" title={t('tab.tricycles')} forceOpen={waitMode === 'pick'}>
-                <WaitBox
-                  userId={userId}
-                  sheds={sheds}
-                  active={roadsideActive}
-                  mode={waitMode}
-                  setMode={setWaitMode}
-                  picked={waitPicked}
-                  setPicked={setWaitPicked}
-                  onChanged={refreshSignals}
-                />
-                <ActiveTricycles f={f} sheds={sheds} />
-              </Sheet>
-            ) : (
-              <Sheet key="rent" title={t('rent.title')} forceOpen={rentMode !== 'list'}>
-                <RentPanel
-                  mode={rentMode} setMode={setRentMode}
-                  picked={picked} setPicked={setPicked}
-                  pickedDest={pickedDest} setPickedDest={setPickedDest}
-                  sheds={sheds}
-                  onChat={setChat} unread={unread}
-                />
-              </Sheet>
-            )}
-          </div>
+          {tab === 'home' && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1100]">
+              {selected ? (
+                <DriverCard driver={selected} row={selectedRow} onPay={setPayId} onClose={() => setSelectedId(null)} />
+              ) : (
+                <Sheet key="home" title={t('tab.tricycles')} forceOpen={waitMode === 'pick'}>
+                  <WaitBox
+                    userId={userId}
+                    sheds={sheds}
+                    active={roadsideActive}
+                    mode={waitMode}
+                    setMode={setWaitMode}
+                    picked={waitPicked}
+                    setPicked={setWaitPicked}
+                    onChanged={refreshSignals}
+                  />
+                  <ActiveTricycles f={f} sheds={sheds} />
+                </Sheet>
+              )}
+            </div>
+          )}
         </div>
       )}
 
       {tab === 'fares' && (
         <div className="min-h-0 flex-1 overflow-y-auto"><FaresTable /></div>
+      )}
+
+      {/* Parehong lugar palagi, para hindi mawala ang laman ng form kapag pumipili ng pin */}
+      {tab === 'rent' && (
+        <div className={rentPicking ? 'pointer-events-auto fixed inset-x-0 bottom-[76px] z-[1100] mx-auto max-w-md px-3' : 'min-h-0 flex-1 overflow-y-auto'}>
+          <RentPanel
+            mode={rentMode} setMode={setRentMode}
+            picked={picked} setPicked={setPicked}
+            pickedDest={pickedDest} setPickedDest={setPickedDest}
+            sheds={sheds}
+            onChat={setChat}
+            unread={unread}
+          />
+        </div>
       )}
 
       {tab === 'profile' && (
@@ -238,10 +239,11 @@ export default function CommuterHome() {
       <AppTabs
         tabs={TABS}
         tab={tab}
-        onChange={(x) => { setTab(x); setSelectedId(null); setWaitMode('idle'); setWaitPicked(null); }}
+        onChange={(x) => { setTab(x); setSelectedId(null); setWaitMode('idle'); setWaitPicked(null); setRentMode('list'); }}
       />
-      {chat && <ChatSheet {...chat} onClose={() => setChat(null)} />}
+
       {payId && <PaymentSelector driver={payDriver} onClose={() => setPayId(null)} />}
+      {chat && <ChatSheet {...chat} onClose={() => setChat(null)} />}
     </div>
   );
 }

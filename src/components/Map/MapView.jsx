@@ -8,7 +8,7 @@ import ShedMarker from './ShedMarker';
 const CENTER = [13.29, 123.42];
 const FALLBACK = L.latLngBounds([13.26, 123.35], [13.31, 123.5]);
 
-function BoundsLock({ sheds, bottom = 0 }) {
+function BoundsLock({ sheds }) {
   const map = useMap();
   useEffect(() => {
     const pts = sheds.map((s) => [Number(s.latitude), Number(s.longitude)]);
@@ -16,8 +16,8 @@ function BoundsLock({ sheds, bottom = 0 }) {
     const bounds = base.pad(0.25);
     map.setMinZoom(map.getBoundsZoom(bounds));
     map.setMaxBounds(bounds);
-    map.fitBounds(base.pad(0.1), { paddingBottomRight: [0, bottom] });
-  }, [sheds, map, bottom]);
+    map.fitBounds(bounds);
+  }, [sheds, map]);
   return null;
 }
 

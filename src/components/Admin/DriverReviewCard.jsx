@@ -93,6 +93,21 @@ export default function DriverReviewCard({ d, busy, onApprove, onReject, onRevok
       {status === 'rejected' && (
         <button className="btn-ghost" disabled={busy} onClick={onReopen}>{t('admin.reopen')}</button>
       )}
+
+            {status === 'pending' && (
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            className="btn-primary"
+            disabled={busy || !line}
+            onClick={() => (line ? onApprove(line) : window.alert(t('admin.needLine')))}
+          >
+            {t('admin.approve')}
+          </button>
+          <button className="btn-ghost" disabled={busy} onClick={onReject}>
+            {t('admin.reject')}
+          </button>
+        </div>
+      )}
     </article>
   );
 }

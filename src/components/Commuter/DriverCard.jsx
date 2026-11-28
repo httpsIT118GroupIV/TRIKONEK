@@ -34,7 +34,11 @@ export default function DriverCard({ driver, row, onPay, onClose }) {
         {row?.state === 'idle' && <p className="mt-1 text-xs font-semibold text-gray-600">{t('act.atTerminal')}</p>}
       </div>
 
-      <button className="btn-primary" onClick={() => onPay(driver.id)}>💵 {t('map.pay')}</button>
-    </div>
+      {driver.qr_code_url ? (
+        <button className="btn-primary" onClick={() => onPay(driver.id)}>💳 {t('qrm.show')}</button>
+      ) : (
+        <p className="rounded-xl bg-gray-50 px-3 py-2 text-center text-sm text-gray-500">{t('qrm.none')}</p>
+      )}
+          </div>
   );
 }
