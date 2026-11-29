@@ -64,7 +64,6 @@ for (const id of ['A', 'B', 'C']) {
   const p = loaded?.routes?.[id] ?? baseRoutes[id];
   if (p && p.length >= 2) ROUTES[id] = prepare(p);
 }
-// Buga/Nogpo/Bonbon -> Libon -> Polangui (direct)
 if (ROUTES.A && ROUTES.C) ROUTES.AC = prepare([...ROUTES.A.points, ...ROUTES.C.points.slice(1)]);
 
 const findShed = (prefix) =>
@@ -72,16 +71,16 @@ const findShed = (prefix) =>
 
 const BONBON = findShed('bonbon');
 const BONBON_LL = [Number(BONBON.latitude), Number(BONBON.longitude)];
-// Ang demo driver ay nakaparada sa kalsada malapit sa terminal ng Bonbon
 const ROAD_S = ROUTES.AC ? nearestCum(ROUTES.AC, BONBON_LL) : 0;
 const ROAD_PT = ROUTES.AC ? pointAt(ROUTES.AC, ROAD_S) : BONBON_LL;
 
 // ---------- Mga setting ----------
 const TICK_MS = 1000;
-const NPC_SPEED = 16; // m/s (mas mabilis sa totoo para kita ang galaw)
+const NPC_SPEED = 16;
 const PAUSE = 4;
 const FLAT_FARE = 300;
 const DAY = 24 * 3600 * 1000;
+const rentFare = (rt) => (FLAT_FARE + 80) * (rt.tripType === 'round_trip' ? 2 : 1);
 
 const NPCS = [
   { id: 'n1', plate: 'DEMO-11', route: 'A', dir: 1, line: 'libon_local', frac: 0.2 },
@@ -89,7 +88,6 @@ const NPCS = [
   { id: 'n3', plate: 'DEMO-13', route: 'B', dir: 1, line: 'libon_local', frac: 0.5 },
   { id: 'n4', plate: 'DEMO-14', route: 'C', dir: 1, line: 'libon_polangui', frac: 0.4 },
   { id: 'n5', plate: 'DEMO-15', route: 'C', dir: -1, line: 'libon_polangui', frac: 0.7 },
-  // Direct sa Polangui: isang paparating sa Bonbon, isang nakalampas na, isang papalayo
   { id: 'n6', plate: 'DEMO-16', route: 'AC', dir: 1, line: 'direct_polangui', abs: ROAD_S - 1800, loop: true },
   { id: 'n7', plate: 'DEMO-17', route: 'AC', dir: -1, line: 'direct_polangui', abs: ROAD_S + 3000 },
   { id: 'n8', plate: 'DEMO-18', route: 'AC', dir: 1, line: 'direct_polangui', abs: ROAD_S + 1200 },
@@ -105,6 +103,8 @@ function initState() {
     me: { online: true, status: 'available', pos: ROAD_PT },
     rental: null,
     signals: {},
+    roadside: null,
+    chat: [],
   };
 }
 
@@ -143,34 +143,42 @@ export default function useDemoSim(onEvent) {
   const emit = (e) => cb.current?.(e);
 
   // ---------- Mga aksyon ----------
-  function signal(shedId) { ref.current.signals[shedId] = shedId; bump(); emit('signal'); }
+  function signal(shedId) { ref.current.signals[shedId] = shedId; bump(); }
   function unsignal(shedId) { delete ref.current.signals[shedId]; bump(); }
-  function ensureSignal() { if (!Object.keys(ref.current.signals).length) signal(BONBON.id); }
 
-  function createRental(destId, trucks = 2) {
+  function waitRoadside() {
+    ref.current.roadside = [ROAD_PT[0] + 0.0012, ROAD_PT[1] + 0.0008];
+    bump();
+    emit('roadside');
+  }
+  function stopRoadside() { ref.current.roadside = null; bump(); }
+
+  function createRental(destId, trucks = 2, tripType = 'one_way') {
     const s = ref.current;
     if (s.rental) return;
     const dst = SHEDS.find((x) => x.id === destId) ?? findShed('libon');
     s.rental = {
       id: 'demo-rental',
       event: Date.now() + 2 * DAY,
+      returnAt: tripType === 'round_trip' ? Date.now() + 2 * DAY + 4 * 3600 * 1000 : null,
+      tripType,
       pickup: [ROAD_PT[0] + 0.0006, ROAD_PT[1] + 0.0006],
       dest: [Number(dst.latitude), Number(dst.longitude)],
       destNote: dst.shed_name,
-      trucks,
-      meAccepted: false,
-      showRoute: false,
+      trucks, meAccepted: false, showRoute: false,
+      declared: false, confirmed: false, done: false,
     };
     bump();
     emit('rental');
   }
-  function ensureRental() { if (!ref.current.rental) createRental(findShed('libon').id, 2); }
-  function cancelRental() { ref.current.rental = null; bump(); }
+  function ensureRental() { if (!ref.current.rental) createRental(findShed('libon').id, 2, 'round_trip'); }
+  function cancelRental() { ref.current.rental = null; ref.current.chat = []; bump(); }
 
   function accept() {
     const r = ref.current.rental;
     if (!r || r.meAccepted) return;
     r.meAccepted = true;
+    ref.current.chat.push({ id: 'c0', who: 'driver', body: 'Good day po! Ready na po kami.', at: Date.now() });
     bump();
     emit('accepted');
   }
@@ -179,8 +187,7 @@ export default function useDemoSim(onEvent) {
   function withdraw() {
     const r = ref.current.rental;
     if (!r) return;
-    r.meAccepted = false;
-    r.showRoute = false;
+    r.meAccepted = false; r.showRoute = false;
     bump();
   }
   function showRoute(v) {
@@ -191,6 +198,33 @@ export default function useDemoSim(onEvent) {
     if (v) emit('route');
   }
   function ensureRoute() { ensureAccepted(); showRoute(true); }
+
+  function sendChat(who, body) {
+    ref.current.chat.push({ id: 'c' + Date.now(), who, body, at: Date.now() });
+    bump();
+  }
+  function declarePaid() {
+    const r = ref.current.rental;
+    if (!r || !r.meAccepted || r.declared) return;
+    r.declared = true;
+    ref.current.chat.push({ id: 'p' + Date.now(), who: 'passenger', body: '', receipt: true, at: Date.now() });
+    bump();
+  }
+  function confirmPaid() {
+    const r = ref.current.rental;
+    if (!r) return;
+    r.confirmed = true;
+    bump();
+  }
+  function ensurePaid() { ensureAccepted(); declarePaid(); confirmPaid(); }
+  function completeTrip() {
+    const r = ref.current.rental;
+    if (!r) return;
+    r.done = true; r.showRoute = false;
+    bump();
+    emit('completed');
+  }
+  function ensureCompleted() { ensurePaid(); completeTrip(); }
 
   function setOnline(v) { ref.current.me.online = v; bump(); }
   function setStatus(v) { ref.current.me.status = v; bump(); }
@@ -225,8 +259,13 @@ export default function useDemoSim(onEvent) {
   const myRentals = rt
     ? [{
         id: rt.id, event_at: new Date(rt.event).toISOString(), dest_note: rt.destNote,
-        trucks: rt.trucks, total: FLAT_FARE * rt.trucks, accepted: rt.meAccepted ? 1 : 0,
-        drivers: rt.meAccepted ? [{ plate: 'DEMO-DRV', first_name: 'Pedro', toda: 'Demo TODA' }] : [],
+        trip_type: rt.tripType, return_at: rt.returnAt ? new Date(rt.returnAt).toISOString() : null,
+        trucks: rt.trucks, total: rentFare(rt) * rt.trucks, flat_fare: rentFare(rt),
+        accepted: rt.meAccepted ? 1 : 0,
+        drivers: rt.meAccepted
+          ? [{ driver_id: 'me', plate: 'DEMO-DRV', first_name: 'Pedro', toda: 'Demo TODA', qr: DEMO_QR,
+               declared: rt.declared, confirmed: rt.confirmed, done: rt.done }]
+          : [],
       }]
     : [];
 
@@ -234,33 +273,43 @@ export default function useDemoSim(onEvent) {
     rt && !rt.meAccepted && me.online
       ? [{
           id: rt.id, event_at: new Date(rt.event).toISOString(), dest_note: rt.destNote,
-          trucks: rt.trucks, flat_fare: FLAT_FARE, accepted: 0,
+          trucks: rt.trucks, flat_fare: rentFare(rt), accepted: 0,
           origin_name: BONBON.shed_name, distance_m: 100,
         }]
       : [];
 
   const driverMine =
-    rt && rt.meAccepted
+    rt && rt.meAccepted && !rt.done
       ? [{
           id: rt.id, event_at: new Date(rt.event).toISOString(),
           pickup_lat: rt.pickup[0], pickup_lng: rt.pickup[1],
           dest_lat: rt.dest[0], dest_lng: rt.dest[1],
+          trip_type: rt.tripType, return_at: rt.returnAt ? new Date(rt.returnAt).toISOString() : null,
           pickup_note: BONBON.shed_name, dest_note: rt.destNote, phone: '09123456789',
-          flat_fare: FLAT_FARE, trucks: rt.trucks, accepted: 1, customer: 'Ana', can_withdraw: true,
+          flat_fare: rentFare(rt), trucks: rt.trucks, accepted: 1, customer: 'Ana', can_withdraw: true,
+          declared: rt.declared, confirmed: rt.confirmed,
         }]
       : [];
+
+  const terminalWaiting = Object.keys(s.signals).map((id) => ({
+    id, kind: 'terminal', shedId: id, name: SHEDS.find((x) => x.id === id)?.shed_name ?? '',
+  }));
+
+  const roadsideWaiting = s.roadside
+    ? [{ id: 'rs', kind: 'roadside', lat: s.roadside[0], lng: s.roadside[1] }]
+    : [];
 
   return {
     sheds: SHEDS,
     vehicles, me, rental: rt, myRentals, driverOpenRentals, driverMine,
     waitingByShed: { ...s.signals },
-    terminalWaiting: Object.keys(s.signals).map((id) => ({
-      id, kind: 'terminal', shedId: id, name: SHEDS.find((x) => x.id === id)?.shed_name ?? '',
-    })),
+    terminalWaiting,
+    roadside: s.roadside, roadsideWaiting, chat: s.chat,
     flatFare: FLAT_FARE,
-    signal, unsignal, ensureSignal,
+    signal, unsignal, waitRoadside, stopRoadside,
     createRental, ensureRental, cancelRental,
     accept, ensureAccepted, withdraw, showRoute, ensureRoute,
+    sendChat, declarePaid, confirmPaid, ensurePaid, completeTrip, ensureCompleted,
     setOnline, setStatus, reset,
   };
 }

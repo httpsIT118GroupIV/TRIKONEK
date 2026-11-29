@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLang } from '../context/LanguageContext';
 import { formatDistance } from '../utils/geo';
 import useTricycleFilter from '../hooks/useTricycleFilter';
@@ -11,6 +11,7 @@ import DriverCard from '../components/Commuter/DriverCard';
 import Sheet from '../components/Commuter/Sheet';
 import AppHeader from '../components/common/AppHeader';
 import AppTabs from '../components/common/AppTabs';
+import QrModal from '../components/common/QrModal';
 import DriverMap from '../components/Driver/DriverMap';
 import DriverRentals from '../components/Driver/DriverRentals';
 
@@ -18,52 +19,89 @@ const peso = (n) => `₱${Number(n).toLocaleString('en-PH')}`;
 const findShed = (sheds, prefix) =>
   sheds.find((s) => s.shed_name.toLowerCase().startsWith(prefix)) ?? sheds[0];
 
+/* ---------------- Group chat (sample) ---------------- */
+function DemoChat({ sim, me, onClose }) {
+  const { t } = useLang();
+  const [text, setText] = useState('');
+  const end = useRef(null);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [sim.chat.length]);
+
+  const mineSide = me === 'passenger' ? 'passenger' : 'driver';
+  const nameOf = (m) => (m.who === 'driver' ? '🛺 DEMO-DRV · Pedro' : '👤 Ana');
+
+  return (
+    <div className="absolute inset-0 z-[2500] flex flex-col bg-brand-soft">
+      <header className="flex items-center gap-3 bg-brand px-4 py-3">
+        <button onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-white">←</button>
+        <p className="min-w-0 flex-1 truncate text-lg font-extrabold">💬 {t('chat.group')}</p>
+      </header>
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-4">
+        {sim.chat.length === 0 && <p className="pt-10 text-center text-sm text-gray-500">{t('chat.empty')}</p>}
+        {sim.chat.map((m) => {
+          const mine = m.who === mineSide;
+          return (
+            <div key={m.id} className={'flex ' + (mine ? 'justify-end' : 'justify-start')}>
+              <div className={'max-w-[80%] space-y-1 rounded-2xl px-3 py-2 text-sm shadow-sm ' + (mine ? 'rounded-br-md bg-brand' : 'rounded-bl-md bg-white')}>
+                {!mine && <p className="text-xs font-extrabold text-accent">{nameOf(m)}</p>}
+                {m.receipt && (
+                  <>
+                    <p className="rounded-lg bg-white/70 px-2 py-1 text-xs font-bold">💸 {t('chat.payFor').replace('{plate}', 'DEMO-DRV')}</p>
+                    <div className="flex h-28 w-40 items-center justify-center rounded-xl bg-white text-xs font-bold text-gray-500">🧾 GCash</div>
+                  </>
+                )}
+                {m.body && <p>{m.body}</p>}
+              </div>
+            </div>
+          );
+        })}
+        <div ref={end} />
+      </div>
+      <form
+        onSubmit={(e) => { e.preventDefault(); if (text.trim()) { sim.sendChat(mineSide, text.trim()); setText(''); } }}
+        className="flex gap-2 border-t border-black/5 bg-white p-3">
+        <input className="input h-12 flex-1" placeholder={t('chat.placeholder')} value={text} onChange={(e) => setText(e.target.value)} />
+        <button className="h-12 rounded-full bg-brand px-5 font-extrabold">➤</button>
+      </form>
+    </div>
+  );
+}
+
 /* ---------------- Rent panel (sample) ---------------- */
-function DemoRentPanel({ sim }) {
+function DemoRentPanel({ sim, onChat }) {
   const { t, lang } = useLang();
   const [form, setForm] = useState(false);
   const [count, setCount] = useState(2);
-  const [destId, setDestId] = useState('');
-  const fmt = (iso) =>
-    new Date(iso).toLocaleString(lang === 'tl' ? 'fil-PH' : 'en-PH', { dateStyle: 'medium', timeStyle: 'short' });
+  const [tripType, setTripType] = useState('round_trip');
+  const [qr, setQr] = useState(false);
+  const loc = lang === 'tl' ? 'fil-PH' : 'en-PH';
+  const fmt = (iso) => new Date(iso).toLocaleString(loc, { weekday: 'long', hour: 'numeric', minute: '2-digit' });
 
   if (form && !sim.rental) {
+    const per = (sim.flatFare + 80) * (tripType === 'round_trip' ? 2 : 1);
     return (
-      <form
-        className="card space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          sim.createRental(destId || findShed(sim.sheds, 'libon').id, count);
-          setForm(false);
-        }}
-      >
-        <div>
-          <span className="label">{t('rent.count')}</span>
-          <div className="flex items-center gap-3">
-            <button type="button" className="h-11 w-11 rounded-full bg-gray-100 text-xl font-bold"
-              onClick={() => setCount((c) => Math.max(1, c - 1))}>−</button>
-            <span className="w-10 text-center text-2xl font-extrabold">{count}</span>
-            <button type="button" className="h-11 w-11 rounded-full bg-gray-100 text-xl font-bold"
-              onClick={() => setCount((c) => Math.min(20, c + 1))}>+</button>
-          </div>
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault(); sim.createRental(findShed(sim.sheds, 'libon').id, count, tripType); setForm(false);
+      }}>
+        <div className="grid grid-cols-2 gap-2">
+          {[['one_way', 'trip.one'], ['round_trip', 'trip.round']].map(([v, k]) => (
+            <button key={v} type="button" onClick={() => setTripType(v)}
+              className={'rounded-2xl border-2 p-3 text-left font-bold ' + (tripType === v ? 'border-brand-dark bg-white' : 'border-transparent bg-gray-100')}>
+              {t(k)}
+            </button>
+          ))}
         </div>
-        <div>
-          <span className="label">{t('rent.pickup')}</span>
-          <p className="rounded-xl bg-gray-50 px-4 py-3 text-sm">📍 {t('dn.nearBonbon')}</p>
+        <div className="flex items-center justify-between">
+          <span className="font-semibold">🛺 {t('rent.count')}</span>
+          <span className="flex items-center gap-3">
+            <button type="button" className="h-9 w-9 rounded-full bg-gray-100 text-xl font-bold" onClick={() => setCount((c) => Math.max(1, c - 1))}>−</button>
+            <span className="w-6 text-center text-lg font-extrabold">{count}</span>
+            <button type="button" className="h-9 w-9 rounded-full bg-gray-100 text-xl font-bold" onClick={() => setCount((c) => Math.min(20, c + 1))}>+</button>
+          </span>
         </div>
-        <div>
-          <label className="label" htmlFor="dm-dest">{t('rent.dest')}</label>
-          <select id="dm-dest" className="input appearance-none" value={destId} onChange={(e) => setDestId(e.target.value)}>
-            <option value="">{findShed(sim.sheds, 'libon').shed_name}</option>
-            {sim.sheds.map((s) => <option key={s.id} value={s.id}>{s.shed_name}</option>)}
-          </select>
-        </div>
-        <div className="rounded-2xl bg-brand-soft p-3">
-          <div className="flex items-center justify-between text-sm">
-            <span>{t('rent.rate').replace('{n}', sim.flatFare)} × {count}</span>
-            <span className="text-lg font-extrabold">{t('rent.total')}: {peso(sim.flatFare * count)}</span>
-          </div>
-          <p className="mt-1 text-xs text-gray-600">{t('rent.rateNote')}</p>
+        <p className="rounded-xl bg-gray-50 px-4 py-3 text-sm">📍 {t('dn.nearBonbon')} → 🏁 {findShed(sim.sheds, 'libon').shed_name}</p>
+        <div className="flex items-end justify-between rounded-2xl bg-brand-soft p-3">
+          <span className="text-sm">{t('rent.rate').replace('{n}', per)} × {count}</span>
+          <span className="text-2xl font-extrabold">{peso(per * count)}</span>
         </div>
         <button type="submit" className="btn-primary">{t('rent.submit')}</button>
       </form>
@@ -71,48 +109,53 @@ function DemoRentPanel({ sim }) {
   }
 
   return (
-    <div className="card space-y-3">
+    <div className="space-y-3">
       <p className="text-sm text-gray-600">{t('rent.intro')}</p>
-      {!sim.rental && <button className="btn-primary" onClick={() => setForm(true)}>{t('rent.cta')}</button>}
-
-      <div>
-        <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">{t('rent.mine')}</p>
-        {sim.myRentals.length === 0 ? (
-          <p className="rounded-xl bg-gray-50 px-3 py-3 text-sm text-gray-500">{t('rent.none')}</p>
-        ) : (
-          sim.myRentals.map((r) => {
-            const full = r.accepted >= r.trucks;
-            return (
-              <div key={r.id} className="space-y-2 rounded-2xl border border-black/5 p-3 shadow-sm">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-bold">📅 {fmt(r.event_at)}</p>
-                    <p className="truncate text-sm text-gray-600">➡️ {r.dest_note}</p>
-                    <p className="text-sm text-gray-600">🛺 ×{r.trucks} · {peso(r.total)}</p>
-                  </div>
-                  <span className={'shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ' +
-                    (full ? 'bg-emerald-50 text-available' : 'bg-amber-50 text-accent')}>
-                    {t('rent.confirmed').replace('{a}', r.accepted).replace('{n}', r.trucks)}
-                  </span>
-                </div>
-                {r.accepted === 0 && <p className="text-xs text-gray-500">{t('rent.waitingDrivers')}</p>}
-                {r.accepted > 0 && !full && <p className="text-xs text-accent">{t('rent.partialNote')}</p>}
-                {r.drivers.length > 0 && (
-                  <div className="rounded-xl bg-gray-50 p-2 text-xs">
-                    <p className="mb-1 font-bold text-gray-500">{t('rent.drivers')}</p>
-                    {r.drivers.map((d, i) => (
-                      <p key={i}>🛺 <b>{d.plate}</b> · {d.first_name} · {d.toda}</p>
-                    ))}
-                  </div>
-                )}
-                <button className="w-full text-center text-sm font-bold text-full underline" onClick={sim.cancelRental}>
-                  {t('rent.cancel')}
-                </button>
+      {!sim.rental && <button className="btn-primary" onClick={() => setForm(true)}>＋ {t('rent.cta')}</button>}
+      {sim.myRentals.map((r) => {
+        const d = r.drivers[0];
+        return (
+          <div key={r.id} className="space-y-2 rounded-2xl bg-white p-3 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-extrabold">{fmt(r.event_at)}</p>
+                <p className="truncate text-sm text-gray-500">🏁 {r.dest_note} · 🛺 ×{r.trucks}</p>
+                <p className="text-xs font-semibold text-accent">
+                  {r.trip_type === 'round_trip' ? `🔁 ${t('trip.round')} · ${t('trip.returnLabel')}: ${fmt(r.return_at)}` : t('trip.one')}
+                </p>
               </div>
-            );
-          })
-        )}
-      </div>
+              <p className="text-xl font-extrabold">{peso(r.total)}</p>
+            </div>
+            <p className={'rounded-xl bg-gray-50 px-3 py-2 text-sm font-bold ' + (r.accepted >= r.trucks ? 'text-available' : 'text-accent')}>
+              {t('rent.confirmed').replace('{a}', r.accepted).replace('{n}', r.trucks)}
+            </p>
+            {d && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-gray-50 px-3 py-2 text-sm">
+                <p className="min-w-0 truncate">🛺 <b>{d.plate}</b> · {d.first_name}</p>
+                {d.done ? (
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-available">✓ {t('trip.doneTag')}</span>
+                ) : d.confirmed ? (
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-available">✓ {t('pay.confirmed')}</span>
+                ) : d.declared ? (
+                  <span className="text-xs font-semibold text-accent">{t('pay.declared')}</span>
+                ) : (
+                  <span className="flex gap-1.5">
+                    <button className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold shadow-sm" onClick={() => setQr(true)}>💳 {t('qrm.show')}</button>
+                    <button className="rounded-full bg-brand px-3 py-1.5 text-xs font-extrabold" onClick={sim.declarePaid}>{t('pay.declare')}</button>
+                  </span>
+                )}
+              </div>
+            )}
+            {d && (
+              <button className="flex w-full items-center justify-between rounded-xl bg-brand-soft px-3 py-2.5 text-sm font-semibold" onClick={onChat}>
+                <span>💬 {t('chat.group')} (2)</span><span className="text-gray-400">›</span>
+              </button>
+            )}
+            <button className="w-full py-1 text-sm font-semibold text-full" onClick={sim.cancelRental}>{t('rent.cancel')}</button>
+          </div>
+        );
+      })}
+      {qr && <QrModal url={sim.myRentals[0]?.drivers[0]?.qr} plate="DEMO-DRV" onClose={() => setQr(false)} />}
     </div>
   );
 }
@@ -123,6 +166,8 @@ export function DemoPassenger({ sim, step, payId, setPayId }) {
   const [tab, setTab] = useState('home');
   const [selectedId, setSelectedId] = useState(null);
   const [focus, setFocus] = useState(null);
+  const [chat, setChat] = useState(false);
+  const [waitMode, setWaitMode] = useState(false);
   const f = useTricycleFilter(sim.vehicles, sim.sheds);
 
   const bonbon = findShed(sim.sheds, 'bonbon');
@@ -131,24 +176,17 @@ export function DemoPassenger({ sim, step, payId, setPayId }) {
   /* eslint-disable react-hooks/exhaustive-deps */
   useEffect(() => {
     if (step === 0) { setTab('home'); setSelectedId(null); f.setMode('all'); }
-    if (step === 1) {
-      setTab('home'); setSelectedId(null);
-      f.setMode('route'); f.changeOrigin(bonbon.id); f.setDestId(polangui.id);
-    }
-    if (step === 2) setTab('home');
-    if (step === 3 || step === 6) setTab('rent');
-    if (step === 8) {
-      setTab('home'); f.setMode('all'); setSelectedId('me');
-      const m = sim.vehicles.find((v) => v.id === 'me');
-      if (m) setFocus({ pos: [m.current_latitude, m.current_longitude], ts: Date.now() });
-    }
+    if (step === 1) { setTab('home'); setSelectedId(null); f.setMode('route'); f.changeOrigin(bonbon.id); f.setDestId(polangui.id); }
+    if (step === 2) { setTab('home'); f.setMode('all'); }
+    if (step === 3) setTab('rent');
+    if (step === 6) { setTab('rent'); }
+    if (step === 8) { setTab('rent'); setChat(false); }
   }, [step]);
   /* eslint-enable react-hooks/exhaustive-deps */
 
   const selected = sim.vehicles.find((v) => v.id === selectedId) ?? null;
   const selectedRow = f.rows.find((r) => r.driver.id === selectedId) ?? null;
   const payDriver = sim.vehicles.find((v) => v.id === payId);
-
   const dimming = tab === 'home' && f.mode === 'route' && f.ready;
   const highlightIds = dimming ? new Set(f.rows.map((r) => r.driver.id)) : null;
 
@@ -158,9 +196,8 @@ export function DemoPassenger({ sim, step, payId, setPayId }) {
     if (d) setFocus({ pos: [d.current_latitude, d.current_longitude], ts: Date.now() });
   }
 
-  const pins = tab === 'rent' && sim.rental
-    ? [{ id: 'draft', latitude: sim.rental.pickup[0], longitude: sim.rental.pickup[1] }]
-    : [];
+  const pins = tab === 'home' && sim.roadside
+    ? [{ id: 'rs', latitude: sim.roadside[0], longitude: sim.roadside[1] }] : [];
 
   const legend = [
     { color: 'bg-available', label: t('map.legend.available') },
@@ -176,65 +213,55 @@ export function DemoPassenger({ sim, step, payId, setPayId }) {
   ];
 
   return (
-    <div className="flex h-full flex-col bg-brand-soft">
+    <div className="relative flex h-full flex-col bg-brand-soft">
       <AppHeader badge={`● ${sim.vehicles.length} ${t('map.online')}`} />
 
-      <div className="relative isolate min-h-0 flex-1">
-        <div className="absolute inset-0">
-          <MapView
-            sheds={sim.sheds}
-            drivers={sim.vehicles}
-            highlightIds={highlightIds}
-            waitingByShed={sim.waitingByShed}
-            busy={false}
-            onSignal={sim.signal}
-            onCancel={sim.unsignal}
-            onSelect={tab === 'home' ? select : undefined}
-            extra={
-              <>
-                <RoadsideLayer
-                  signals={pins}
-                  picked={null}
-                  picking={false}
-                  onPick={() => {}}
-                  dest={tab === 'rent' && sim.rental ? sim.rental.dest : null}
-                  label={t('wait.me')}
-                />
-                <FlyToLayer focus={focus} />
-              </>
-            }
-          />
-        </div>
-
-        <div className="pointer-events-none absolute left-3 right-14 top-3 z-[1100]">
-          <div className="no-scrollbar pointer-events-auto flex gap-2 overflow-x-auto">
-            {legend.map((l) => (
-              <span key={l.label}
-                className="flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold shadow">
-                <span className={`h-2.5 w-2.5 rounded-full ${l.color}`} />
-                {l.label}
-              </span>
-            ))}
+      {tab === 'home' ? (
+        <div className="relative isolate min-h-0 flex-1">
+          <div className="absolute inset-0">
+            <MapView
+              sheds={sim.sheds} drivers={sim.vehicles} highlightIds={highlightIds}
+              waitingByShed={sim.waitingByShed} busy={false}
+              onSignal={sim.signal} onCancel={sim.unsignal} onSelect={select}
+              extra={<><RoadsideLayer signals={pins} picked={null} picking={false} onPick={() => {}} dest={null} label={t('wait.me')} /><FlyToLayer focus={focus} /></>}
+            />
+          </div>
+          <div className="pointer-events-none absolute left-3 right-14 top-3 z-[1100]">
+            <div className="no-scrollbar pointer-events-auto flex gap-2 overflow-x-auto">
+              {legend.map((l) => (
+                <span key={l.label} className="flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold shadow">
+                  <span className={`h-2.5 w-2.5 rounded-full ${l.color}`} />{l.label}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1100]">
+            {selected ? (
+              <DriverCard driver={selected} row={selectedRow} onPay={setPayId} onClose={() => setSelectedId(null)} />
+            ) : (
+              <Sheet key="home" title={t('tab.tricycles')}>
+                {sim.roadside ? (
+                  <div className="mb-3 flex items-center justify-between rounded-2xl bg-amber-50 p-3">
+                    <p className="font-bold">🧍 {t('wait.active')}</p>
+                    <button className="rounded-full bg-white px-4 py-2 text-sm font-bold shadow" onClick={sim.stopRoadside}>{t('wait.stop')}</button>
+                  </div>
+                ) : (
+                  <button className="btn-primary mb-3" onClick={sim.waitRoadside}>🧍 {t('wait.here')}</button>
+                )}
+                <ActiveTricycles f={f} sheds={sim.sheds} />
+              </Sheet>
+            )}
           </div>
         </div>
-
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1100]">
-          {tab === 'home' && selected ? (
-            <DriverCard driver={selected} row={selectedRow} onPay={setPayId} onClose={() => setSelectedId(null)} />
-          ) : tab === 'home' ? (
-            <Sheet key="home" title={t('tab.tricycles')}>
-              <ActiveTricycles f={f} sheds={sim.sheds} />
-            </Sheet>
-          ) : (
-            <Sheet key="rent" title={t('rent.title')} forceOpen>
-              <DemoRentPanel sim={sim} />
-            </Sheet>
-          )}
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          <h1 className="pb-2 text-3xl font-extrabold tracking-tight">{t('tab.rent')}</h1>
+          <DemoRentPanel sim={sim} onChat={() => setChat(true)} />
         </div>
-      </div>
+      )}
 
       <AppTabs tabs={TABS} tab={tab} onChange={(x) => { setTab(x); setSelectedId(null); }} />
-
+      {chat && <DemoChat sim={sim} me="passenger" onClose={() => setChat(false)} />}
       {payId && <PaymentSelector driver={payDriver} onClose={() => setPayId(null)} />}
     </div>
   );
@@ -255,9 +282,7 @@ function DemoDriverSheet({ sim, rentRoute }) {
     const leg = (color, label, l) => (
       <div className="rounded-xl bg-white p-2">
         <p className="flex items-center gap-1.5 font-bold"><span className={'h-2.5 w-2.5 rounded-full ' + color} />{label}</p>
-        <p className="text-gray-600">
-          {l && l.distance != null ? `${formatDistance(l.distance)} · ${Math.max(1, Math.round(l.duration / 60))} min` : '…'}
-        </p>
+        <p className="text-gray-600">{l && l.distance != null ? `${formatDistance(l.distance)} · ${Math.max(1, Math.round(l.duration / 60))} min` : '…'}</p>
       </div>
     );
     return (
@@ -268,8 +293,7 @@ function DemoDriverSheet({ sim, rentRoute }) {
             <p className="font-bold">👤 {r.customer}</p>
             <p className="truncate text-sm">🏁 {r.dest_note}</p>
           </div>
-          <button onClick={rentRoute.onClose} aria-label={t('drv.routeClose')}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-sm">✕</button>
+          <button onClick={rentRoute.onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-sm">✕</button>
         </div>
         <div className="grid grid-cols-2 gap-2 text-xs">
           {leg('bg-blue-600', t('drv.legPickup'), info?.toPickup)}
@@ -288,8 +312,7 @@ function DemoDriverSheet({ sim, rentRoute }) {
         {open ? routeCard : rentRoute && (
           <button type="button" onClick={() => setOpen(true)}
             className="flex w-full items-center justify-between rounded-2xl bg-violet-50 px-3 py-2 text-left text-sm font-bold text-violet-700">
-            <span className="truncate">🎉 {t('drv.routeTitle')} · {rentRoute.rental.customer}</span>
-            <span>⌃</span>
+            <span className="truncate">🎉 {t('drv.routeTitle')} · {rentRoute.rental.customer}</span><span>⌃</span>
           </button>
         )}
 
@@ -312,15 +335,16 @@ function DemoDriverSheet({ sim, rentRoute }) {
               <p className={'mt-1 text-sm font-extrabold ' + (isAvail ? 'text-available' : 'text-full')}>
                 {isAvail ? '🪑 ' + t('seat.available') : '🚫 ' + t('seat.full')}
               </p>
-              <p className="text-[11px] text-gray-500">{t('drv.tapChange')}</p>
             </button>
 
-            {sim.terminalWaiting.length > 0 && (
-              <div className="rounded-2xl bg-amber-50 px-3 py-2.5 text-sm">
-                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">{t('drv.rentWaitTitle')}</p>
-                {sim.terminalWaiting.map((w) => (
-                  <p key={w.id} className="font-semibold">🚏 {w.name} · {t('drv.rentWaitAt').replace('{n}', 1)}</p>
-                ))}
+            {me.online && (
+              <div className="space-y-2 rounded-2xl bg-amber-50 p-3">
+                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">🧍 {t('drv.wpTitle')}</p>
+                {sim.roadside ? (
+                  <p className="text-sm font-semibold">{t('drv.wpAway').replace('{d}', '150 m')}</p>
+                ) : (
+                  <p className="text-sm text-gray-500">{t('drv.wpNone')}</p>
+                )}
               </div>
             )}
 
@@ -339,13 +363,16 @@ export function DemoDriver({ sim, step }) {
   const { t } = useLang();
   const [tab, setTab] = useState('home');
   const [routeInfo, setRouteInfo] = useState(null);
+  const [chat, setChat] = useState(false);
   const { me } = sim;
   const mine = sim.driverMine[0] ?? null;
   const routing = !!(mine && sim.rental?.showRoute);
 
   useEffect(() => {
-    if (step === 4 || step === 5) setTab('requests');
+    if (step === 2) setTab('home');
+    if (step === 4 || step === 5 || step === 6) setTab('requests');
     if (step === 7) setTab('home');
+    if (step === 8) setTab('requests');
   }, [step]);
 
   useEffect(() => { if (!routing) setRouteInfo(null); }, [routing]);
@@ -354,21 +381,16 @@ export function DemoDriver({ sim, step }) {
     ? { me: me.pos, pickup: [mine.pickup_lat, mine.pickup_lng], dest: [mine.dest_lat, mine.dest_lng] }
     : null;
 
-  let banner;
-  if (routing) {
-    banner = (
-      <div className="rounded-2xl bg-violet-600 px-4 py-3 text-white shadow-lg">
-        <p className="text-lg font-extrabold leading-tight">🎉 {t('drv.routeTitle')}</p>
-        <p className="truncate text-xs font-semibold text-white/90">🏁 {mine.dest_note}</p>
-      </div>
-    );
-  } else {
-    banner = (
-      <div className="inline-block rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-gray-600 shadow">
-        {me.online ? t('drv.rentWaitNone') : t('drv.goOnlineMap')}
-      </div>
-    );
-  }
+  const banner = routing ? (
+    <div className="rounded-2xl bg-violet-600 px-4 py-3 text-white shadow-lg">
+      <p className="text-lg font-extrabold leading-tight">🎉 {t('drv.routeTitle')}</p>
+      <p className="truncate text-xs font-semibold text-white/90">🏁 {mine.dest_note}</p>
+    </div>
+  ) : (
+    <div className="inline-block rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-gray-600 shadow">
+      {me.online ? t('drv.rentWaitNone') : t('drv.goOnlineMap')}
+    </div>
+  );
 
   const TABS = [
     { id: 'home', icon: '🏠', label: t('tab.home') },
@@ -376,22 +398,17 @@ export function DemoDriver({ sim, step }) {
   ];
 
   return (
-    <div className="flex h-full flex-col bg-brand-soft">
+    <div className="relative flex h-full flex-col bg-brand-soft">
       <AppHeader badge="DEMO-DRV" />
 
       {tab === 'home' ? (
         <div className="relative min-h-0 flex-1">
           <DriverMap
-            fill
-            sheds={sim.sheds}
-            waiting={sim.terminalWaiting}
-            pickup={null}
-            me={me.pos}
-            banner={banner}
-            recenterLabel={t('drv.center')}
-            meLabel={t('drv.me')}
-            route={routeProps}
-            onRouteInfo={setRouteInfo}
+            fill sheds={sim.sheds}
+            waiting={[...sim.terminalWaiting, ...sim.roadsideWaiting]}
+            pickup={null} me={me.pos} banner={banner}
+            recenterLabel={t('drv.center')} meLabel={t('drv.me')}
+            route={routeProps} onRouteInfo={setRouteInfo}
           />
           <div className="absolute inset-x-0 bottom-0 z-10 max-h-full">
             <DemoDriverSheet
@@ -402,15 +419,16 @@ export function DemoDriver({ sim, step }) {
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <main className="space-y-4 px-4 py-4">
+          <main className="px-4 py-4">
             <DriverRentals
-              open={sim.driverOpenRentals}
-              mine={sim.driverMine}
-              waiting={sim.terminalWaiting}
-              online={me.online}
-              busy={false}
+              open={sim.driverOpenRentals} mine={sim.driverMine}
+              waiting={sim.terminalWaiting} online={me.online} busy={false}
+              unread={new Set()}
+              onChat={() => setChat(true)}
               onAccept={() => sim.accept()}
               onWithdraw={() => sim.withdraw()}
+              onConfirmPaid={() => sim.confirmPaid()}
+              onComplete={() => sim.completeTrip()}
               onShowRoute={() => { setRouteInfo(null); sim.showRoute(true); setTab('home'); }}
             />
           </main>
@@ -418,6 +436,7 @@ export function DemoDriver({ sim, step }) {
       )}
 
       <AppTabs tabs={TABS} tab={tab} onChange={setTab} />
+      {chat && <DemoChat sim={sim} me="driver" onClose={() => setChat(false)} />}
     </div>
   );
 }

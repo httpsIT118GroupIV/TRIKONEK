@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useLang } from '../context/LanguageContext';
 import LanguageToggle from '../components/common/LanguageToggle';
 import Stepper from '../components/common/Stepper';
+import QrModal from '../components/common/QrModal';
 import { getSheds } from '../services/mapService';
 import { estimateTrip, rideErrorKey } from '../services/rideService';
 import { getTricycleInfo, recordTrip, stickerErrorKey } from '../services/stickerService';
@@ -10,7 +11,7 @@ import { distanceM } from '../utils/geo';
 
 const peso = (n) => `₱${Number(n).toLocaleString('en-PH')}`;
 
-function PaidScreen({ result, method, routeText, onClose }) {
+function PaidScreen({ result, routeText, onClose }) {
   const { t } = useLang();
   const [now, setNow] = useState(new Date());
   useEffect(() => {
@@ -23,9 +24,7 @@ function PaidScreen({ result, method, routeText, onClose }) {
       <div className="text-7xl">✓</div>
       <p className="mt-2 text-4xl font-extrabold tracking-wide">{t('scan.paidTitle')}</p>
       <p className="mt-4 text-6xl font-extrabold">{peso(result.total_fare)}</p>
-      <p className="mt-2 rounded-full bg-white/20 px-4 py-1 text-lg font-bold">
-        {method === 'cash' ? t('scan.method.cash') : t('scan.method.ewallet')}
-      </p>
+      <p className="mt-2 rounded-full bg-white/20 px-4 py-1 text-lg font-bold">{t('scan.method.ewallet')}</p>
       <p className="mt-6 text-sm text-white/80">{t('req.plate')}</p>
       <p className="text-4xl font-extrabold tracking-wider">{result.plate}</p>
       <p className="mt-3 text-base font-semibold">{routeText}</p>
@@ -53,8 +52,8 @@ export default function Verify() {
   const [passengers, setPassengers] = useState(1);
   const [discounted, setDiscounted] = useState(0);
   const [quote, setQuote] = useState(null);
-  const [method, setMethod] = useState(null);
   const [paid, setPaid] = useState(null);
+  const [showQr, setShowQr] = useState(false);
   const [error, setError] = useState('');
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -80,12 +79,8 @@ export default function Verify() {
   const originShed = sheds.find((s) => s.id === origin);
   const destShed = sheds.find((s) => s.id === dest);
 
-  // Ang pamasahe ay kinukuwenta ng database
   useEffect(() => {
-    if (!originShed || !dest) {
-      setQuote(null);
-      return;
-    }
+    if (!originShed || !dest) { setQuote(null); return; }
     let off = false;
     estimateTrip(Number(originShed.latitude), Number(originShed.longitude), dest, passengers, discounted)
       .then((q) => { if (!off) { setQuote(q); setError(''); } })
@@ -118,7 +113,7 @@ export default function Verify() {
     setSaving(true);
     setError('');
     try {
-      setPaid(await recordTrip(plate, origin, dest, passengers, discounted, method));
+      setPaid(await recordTrip(plate, origin, dest, passengers, discounted, 'ewallet'));
     } catch (e) {
       setError(errText(e));
     } finally {
@@ -128,10 +123,6 @@ export default function Verify() {
 
   const verified = info?.status === 'verified';
   const lineMismatch = verified && quote && info.line && !quote.lines.includes(info.line);
-  const OPTIONS = [
-    { value: 'cash', icon: '💵', label: t('pay.cash'), hint: t('pay.cashDesc') },
-    { value: 'ewallet', icon: '📱', label: t('pay.qr'), hint: t('pay.qrDesc') },
-  ];
 
   return (
     <div className="min-h-screen bg-brand-soft pb-10">
@@ -176,7 +167,17 @@ export default function Verify() {
               <p className="text-xs text-gray-600">{t('scan.matchPlate')}</p>
             </div>
 
+            {/* E-wallet */}
+            {info.qr_url ? (
+              <button className="btn-primary" onClick={() => setShowQr(true)}>
+                💳 {t('sticker.payBtn')}
+              </button>
+            ) : (
+              <p className="rounded-xl bg-white px-4 py-3 text-center text-sm text-gray-500">{t('qrm.none')}</p>
+            )}
+
             <section className="card space-y-4">
+              <p className="text-sm font-bold text-gray-500">{t('req.estimate')}</p>
               <div>
                 <label className="label" htmlFor="origin">{t('scan.from')}</label>
                 <select id="origin" className="input appearance-none" value={origin}
@@ -217,63 +218,31 @@ export default function Verify() {
               )}
 
               {error && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-full">{error}</p>}
-            </section>
 
-            {quote && (
-              <section className="card space-y-4">
-                <p className="font-bold">{t('scan.method')}</p>
-                <div className="grid grid-cols-2 gap-3">
-                  {OPTIONS.map((o) => {
-                    const on = method === o.value;
-                    return (
-                      <button key={o.value} type="button" aria-pressed={on} onClick={() => setMethod(o.value)}
-                        className={
-                          'rounded-2xl border-2 px-3 py-3 text-left transition active:scale-[0.98] ' +
-                          (on ? 'border-brand-dark bg-brand-soft ring-4 ring-brand/30' : 'border-gray-200 bg-white hover:bg-gray-50')
-                        }>
-                        <span className="text-2xl">{o.icon}</span>
-                        <span className="mt-1 block font-bold">{o.label}</span>
-                        <span className="block text-xs text-gray-500">{o.hint}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {method === 'cash' && (
-                  <p className="rounded-2xl bg-emerald-50 p-4 text-sm text-gray-700">{t('pay.cashInfo')}</p>
-                )}
-
-                {method === 'ewallet' &&
-                  (info.qr_url ? (
-                    <div className="text-center">
-                      <img src={info.qr_url} alt="Driver QR code"
-                        className="mx-auto w-full max-w-[280px] rounded-2xl border border-gray-200 p-2" />
-                      <p className="mt-3 text-sm text-gray-500">{t('pay.qrInfo')}</p>
-                    </div>
-                  ) : (
-                    <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-accent">{t('pay.noQr')}</p>
-                  ))}
-
-                {method && (
-                  <button className="btn-primary" onClick={confirmPaid} disabled={saving}>
+              {quote && (
+                <>
+                  <button className="btn-dark" onClick={confirmPaid} disabled={saving}>
                     {saving ? t('scan.paying') : t('scan.paidBtn')}
                   </button>
-                )}
-                <p className="text-xs text-gray-500">{t('scan.declared')}</p>
-              </section>
-            )}
+                  <p className="text-xs text-gray-500">{t('scan.declared')}</p>
+                </>
+              )}
+            </section>
           </>
         )}
 
         <p className="text-center text-xs text-gray-500">{t('scan.noAccount')}</p>
       </main>
 
+      {showQr && info?.qr_url && (
+        <QrModal url={info.qr_url} plate={info.plate} onClose={() => setShowQr(false)} />
+      )}
+
       {paid && (
         <PaidScreen
           result={paid}
-          method={method}
           routeText={`${originShed?.shed_name ?? ''} → ${destShed?.shed_name ?? ''}`}
-          onClose={() => { setPaid(null); setMethod(null); }}
+          onClose={() => setPaid(null)}
         />
       )}
     </div>

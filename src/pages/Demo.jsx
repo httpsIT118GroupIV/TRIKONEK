@@ -9,13 +9,13 @@ import { DemoPassenger, DemoDriver } from '../demo/DemoViews';
 const STEPS = [
   { role: 'passenger' }, // 1 lahat ng active
   { role: 'passenger' }, // 2 paparating lang
-  { role: 'passenger' }, // 3 may naghihintay
+  { role: 'driver' },    // 3 naghihintay sa kalsada (nakikita ng driver)
   { role: 'passenger' }, // 4 mag-rent
   { role: 'driver' },    // 5 nakikita ng driver
   { role: 'driver' },    // 6 tatanggapin
-  { role: 'passenger' }, // 7 kumpirmado
+  { role: 'passenger' }, // 7 group chat at bayad
   { role: 'driver' },    // 8 ruta sa mapa
-  { role: 'passenger' }, // 9 bayad
+  { role: 'driver' },    // 9 tapos na ang biyahe
 ];
 
 function useIsDesktop() {
@@ -63,19 +63,20 @@ export default function Demo() {
 
   const go = (i) => setStep((s) => Math.max(s, i));
   const sim = useDemoSim((e) => {
-    if (e === 'signal') go(3);
+    if (e === 'roadside') go(2);
     if (e === 'rental') go(4);
     if (e === 'accepted') go(6);
     if (e === 'route') go(7);
+    if (e === 'completed') go(8);
   });
 
-  useEffect(() => { setRole(STEPS[step].role); }, [step]);
-
   function next() {
-    if (step === 2) sim.ensureSignal();
+    if (step === 1) sim.waitRoadside();
     if (step === 3) sim.ensureRental();
     if (step === 5) sim.ensureAccepted();
+    if (step === 6) sim.ensurePaid();
     if (step === 7) sim.ensureRoute();
+    if (step === 8) sim.ensureCompleted();
     setStep(Math.min(step + 1, STEPS.length - 1));
   }
 
