@@ -8,8 +8,14 @@ import { getSheds } from '../services/mapService';
 import { estimateTrip, rideErrorKey } from '../services/rideService';
 import { getTricycleInfo, recordTrip, stickerErrorKey } from '../services/stickerService';
 import { distanceM } from '../utils/geo';
+import { ReportLink } from '../components/common/Report';
+import { RateModal } from '../components/common/Rating';
+import { plateRating, rateSticker } from '../services/ratingService';
 
 const peso = (n) => `₱${Number(n).toLocaleString('en-PH')}`;
+  const [rateId, setRateId] = useState(null);
+  const [pr, setPr] = useState(null);
+  useEffect(() => { plateRating(plate).then(setPr).catch(() => {}); }, [plate]);
 
 function PaidScreen({ result, routeText, onClose }) {
   const { t } = useLang();
@@ -165,6 +171,7 @@ export default function Verify() {
                 {info.toda ? ` · ${t('scan.toda')}: ${info.toda}` : ''}
               </p>
               <p className="text-xs text-gray-600">{t('scan.matchPlate')}</p>
+             {pr?.avg != null && <p className="text-sm font-bold">⭐ {pr.avg} ({pr.count})</p>}
             </div>
 
             {/* E-wallet */}
@@ -230,7 +237,7 @@ export default function Verify() {
             </section>
           </>
         )}
-
+        <div className="text-center"><ReportLink plate={info?.plate ?? plate} /></div>
         <p className="text-center text-xs text-gray-500">{t('scan.noAccount')}</p>
       </main>
 
@@ -242,7 +249,14 @@ export default function Verify() {
         <PaidScreen
           result={paid}
           routeText={`${originShed?.shed_name ?? ''} → ${destShed?.shed_name ?? ''}`}
-          onClose={() => setPaid(null)}
+          onClose={() => { setRateId(paid.id); setPaid(null); }}
+        />
+      )}
+      {rateId && (
+        <RateModal
+          title={`🛺 ${info?.plate ?? plate}`}
+          onSubmit={(s, c) => rateSticker(rateId, s, c)}
+          onClose={() => setRateId(null)}
         />
       )}
     </div>

@@ -6,6 +6,8 @@ import { isInsideArea } from '../../services/mapService';
 import {
   createRental, myRentals, cancelRental, rentRate, rentQuote, rentErrorKey,
 } from '../../services/rentService';
+import { RateDriver } from '../common/Rating';
+import { ReportLink } from '../common/Report';
 
 const peso = (n) => `₱${Number(n).toLocaleString('en-PH')}`;
 const pad = (n) => String(n).padStart(2, '0');
@@ -281,9 +283,10 @@ export default function RentPanel({
                         <div className="min-w-0">
                           <p className="truncate">🛺 <b>{d.plate}</b> · {d.first_name}</p>
                           <p className="text-xs text-gray-500">{peso(r.flat_fare)}</p>
+                          <ReportLink plate={d.plate} />
                         </div>
                         {d.done ? (
-                          <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-available">✓ {t('trip.doneTag')}</span>
+                          <RateDriver rentalId={r.id} driverId={d.driver_id} plate={d.plate} rated={d.rated} onDone={load} />
                         ) : d.confirmed ? (
                           <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-available">✓ {t('pay.confirmed')}</span>
                         ) : d.declared ? (

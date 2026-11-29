@@ -7,6 +7,8 @@ import useProfile from '../hooks/useProfile';
 import { getMyDriver, updateDriver, uploadQr } from '../services/driverService';
 import QrUpload from '../components/Driver/QrUpload';
 import QrVisibility from '../components/Driver/QrVisibility';
+import { MyRating } from '../components/common/Rating';
+import { ReportRow } from '../components/common/Report';
 
 const BADGE = {
   verified: 'bg-emerald-50 text-available',
@@ -192,6 +194,7 @@ export default function Profile({ embedded = false }) {
 
             <div className="mt-3 [&>section]:rounded-2xl [&>section]:border-0 [&>section]:shadow-none">
               <QrVisibility driver={driver} onChange={setDriver} />
+              <MyRating />
             </div>
 
             {locked && (
@@ -199,6 +202,7 @@ export default function Profile({ embedded = false }) {
                 <Link to={`/sticker/${encodeURIComponent(driver.tricycle_plate_number)}`} className="ios-row font-semibold">
                   <span>🖨️ {t('sticker.open')}</span>
                   <span className="text-gray-400">›</span>
+                  <ReportRow />
                 </Link>
               </div>
             )}
