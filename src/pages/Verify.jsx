@@ -13,9 +13,6 @@ import { RateModal } from '../components/common/Rating';
 import { plateRating, rateSticker } from '../services/ratingService';
 
 const peso = (n) => `₱${Number(n).toLocaleString('en-PH')}`;
-  const [rateId, setRateId] = useState(null);
-  const [pr, setPr] = useState(null);
-  useEffect(() => { plateRating(plate).then(setPr).catch(() => {}); }, [plate]);
 
 function PaidScreen({ result, routeText, onClose }) {
   const { t } = useLang();
@@ -63,7 +60,11 @@ export default function Verify() {
   const [error, setError] = useState('');
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [rateId, setRateId] = useState(null);
+  const [pr, setPr] = useState(null);
+  useEffect(() => { plateRating(plate).then(setPr).catch(() => {}); }, [plate]);
 
+  
   const errText = (e) => {
     const k = stickerErrorKey(e.message) || rideErrorKey(e.message);
     return k ? t(k) : e.message;
