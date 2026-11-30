@@ -3,13 +3,9 @@ import { useLang } from '../../context/LanguageContext';
 import { getSettings, saveSettings } from '../../services/adminService';
 
 const FIELDS = [
-  { key: 'request_radius_m', label: 'set.radius', hint: 'set.radiusHint', min: 200, max: 10000, int: true },
-  { key: 'request_ttl_min', label: 'set.ttl', hint: 'set.ttlHint', min: 1, max: 60, int: true },
-  { key: 'night_start_hour', label: 'set.nightStart', min: 0, max: 23, int: true },
-  { key: 'night_end_hour', label: 'set.nightEnd', min: 0, max: 23, int: true },
   { key: 'discount_rate', label: 'set.discount', hint: 'set.discountHint', min: 0, max: 100, percent: true },
   { key: 'min_fare', label: 'set.minFare', hint: 'set.minFareHint', min: 1, max: 500 },
-    { key: 'rent_base_fare', label: 'set.rentBase', hint: 'set.rentBaseHint', min: 0, max: 5000 },
+  { key: 'rent_base_fare', label: 'set.rentBase', hint: 'set.rentBaseHint', min: 0, max: 5000 },
   { key: 'rent_per_km', label: 'set.rentKm', hint: 'set.rentKmHint', min: 0, max: 500 },
   { key: 'rent_radius_m', label: 'set.rentRadius', hint: 'set.rentRadiusHint', min: 500, max: 30000, int: true },
 ];
