@@ -72,7 +72,18 @@ export function ReportModal({ plate: fixedPlate, onClose }) {
             {!session && (
               <div>
                 <label className="label">{t('rep.contact')}</label>
-                <input className="input" maxLength={80} value={contact} onChange={(e) => setContact(e.target.value)} />
+                <input
+                  className="input"
+                  required
+                  minLength={7}
+                  maxLength={80}
+                  placeholder="Name + mobile no. (e.g. Juan, 09XX XXX XXXX)"
+                  value={contact}
+                  onChange={(e) => setContact(e.target.value)}
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  Only the admin sees this, to verify your report.
+                </p>
               </div>
             )}
             {err && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-medium text-full">{err}</p>}
