@@ -198,27 +198,27 @@ export default function Profile({ embedded = false }) {
             </div>
 
             {locked && (
-              <div className="ios-group mt-3">
-                <Link to={`/sticker/${encodeURIComponent(driver.tricycle_plate_number)}`} className="ios-row font-semibold">
-                  <span>🖨️ {t('sticker.open')}</span>
-                  <span className="text-gray-400">›</span>
-                  <ReportRow />
-                </Link>
-              </div>
+            <div className="ios-group mt-3">
+              <Link to={`/sticker/${encodeURIComponent(driver.tricycle_plate_number)}`} className="ios-row font-semibold">
+                <span>🖨️ {t('sticker.open')}</span>
+                <span className="text-gray-400">›</span>
+              </Link>
+            </div>
             )}
           </>
         )}
 
-        {/* Iba pa */}
-        <div className="ios-group mt-5">
-          <Link to="/faq" className="ios-row font-semibold">
-            <span>❓ {t('menu.faq')}</span>
-            <span className="text-gray-400">›</span>
-          </Link>
-          <button onClick={signOut} className="ios-row w-full justify-center font-semibold text-full">
-            {t('common.signOut')}
-          </button>
-        </div>
+          {/* Iba pa */}
+          <div className="ios-group mt-5">
+            {role !== 'driver' && <ReportRow />}
+            <Link to="/faq" className="ios-row font-semibold">
+              <span>❓ {t('menu.faq')}</span>
+              <span className="text-gray-400">›</span>
+            </Link>
+            <button onClick={signOut} className="ios-row w-full justify-center font-semibold text-full">
+              {t('common.signOut')}
+            </button>
+          </div>
       </main>
     </div>
   );
